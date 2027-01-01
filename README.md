@@ -2,6 +2,8 @@
 
 **High-Tech Basketball Tactical Replay, Spatial Analytics & Broadcast CV Engine**
 
+![court-replay 1080p NBA tactical replay demo](docs/images/demo.png)
+
 A basketball-native replica of [`Sujar-Henry/pitch-replay`](https://github.com/Sujar-Henry/pitch-replay) engineered for **NBA (`28.65 × 15.24 m`)** and **FIBA (`28.0 × 15.0 m`)** courts. Transform broadcast basketball footage, tracking feeds, or the deterministic offline 5v5 demo into an interactive 2D hardwood tactical replay with real-time spatial telemetry and H.264 MP4 export.
 
 ## Pipeline Overview
