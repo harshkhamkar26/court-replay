@@ -1,0 +1,61 @@
+"""Broadcast shot-cut detection via smoothed HSV histograms & edge structure."""
+
+import cv2
+import numpy as np
+
+from ..tracking import Segment
+from .calibration import camera_motion, court_mask
+from .video import VideoReader
+
+
+def find_segments(
+    reader: VideoReader,
+    cut_threshold: float = 0.48,
+    min_court: float = 0.18,
+    min_len_s: float = 0.8,
+) -> list[Segment]:
+    boundaries, coverage, previous = [0], [], None
+    previous_image = previous_edges = None
+    for f, image in reader:
+        small = cv2.resize(image, (240, 135))
+        hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+        hist = cv2.calcHist([hsv], [0, 1], None, [32, 32], [0, 180, 0, 256])
+        hist = cv2.GaussianBlur(hist, (3, 3), 0.9)
+        cv2.normalize(hist, hist, 1.0, 0.0, cv2.NORM_L1)
+        edges = cv2.Canny(small, 60, 140) > 0
+        cut = False
+        if previous is not None:
+            colour_cut = cv2.compareHist(previous, hist, cv2.HISTCMP_BHATTACHARYYA) > cut_threshold
+            kernel = np.ones((3, 3), np.uint8)
+            count = int(edges.sum() + previous_edges.sum())
+            matched = (
+                edges & (cv2.dilate(previous_edges.astype("uint8"), kernel) > 0)
+            ).sum() + (
+                previous_edges & (cv2.dilate(edges.astype("uint8"), kernel) > 0)
+            ).sum()
+            structural = 1 - matched / max(1, count) if count else 0.0
+            cut = colour_cut or structural > 0.65
+            if not cut and structural > 0.35:
+                motion = camera_motion(previous_image, small)
+                cut = motion is None
+                if motion is not None:
+                    zoom = abs(np.linalg.det(motion[:2, :2]))
+                    cut = zoom > 1.8 or zoom < 1 / 1.8
+            if cut:
+                boundaries.append(f)
+        previous_image, previous_edges = small, edges
+        previous = hist
+        coverage.append(float(np.mean(court_mask(small) > 0)))
+    boundaries.append(reader.info.n_frames)
+    return [
+        Segment(
+            a,
+            b - 1,
+            bool(
+                np.median(coverage[a:b]) >= min_court
+                and (b - a) / reader.info.fps >= min_len_s
+            ),
+        )
+        for a, b in zip(boundaries, boundaries[1:])
+        if a < b
+    ]
