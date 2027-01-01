@@ -99,9 +99,9 @@ def synthetic_clip(
             (2.5, 11.9, 4.9),
             (4.8, 11.6, 2.8),
             (5.7, 11.7, 2.3),
-            (6.6, 12.6, 5.6),
-            (7.5, 12.5, 5.9),
-            (10.0, 12.2, 5.6),
+            (6.5, 12.6, 5.2),
+            (7.5, 12.5, 5.5),
+            (10.0, 12.2, 5.4),
         ]), times)),
         # Track 8: SF defender — top/wing shell defender, contests extra pass
         8: ("away", _interp(s([
@@ -139,22 +139,22 @@ def synthetic_clip(
         ]), times)),
     }
 
-    # Basketball path: dribbled by PG (1) -> pass to SG (2) at 5.75..6.35 ->
-    # extra pass to SF (3) at 7.4..8.1 -> catch/rise by SF (3) -> arc toward rim
+    # Basketball path: dribbled by PG (1) -> crisp kick-out pass to SG (2) at 5.75..6.15 ->
+    # extra swing pass to SF (3) at 7.35..7.80 -> catch/rise by SF (3) -> arc toward rim
     ball_xy = np.zeros((n_frames, 2), dtype=float)
     rim_x = spec.half_length - spec.rim_offset_from_baseline
     for f, t in enumerate(times):
         if t < 5.75:
             ball_xy[f] = tracks[1][1][f] + [0.35 * scale_x, 0.12 * scale_y]
-        elif t < 6.35:
-            u = (t - 5.75) / 0.60
+        elif t < 6.15:
+            u = (t - 5.75) / 0.40
             p0 = tracks[1][1][f] + [0.3, 0.1]
             p1 = tracks[2][1][f] + [-0.25, -0.1]
             ball_xy[f] = (1 - u) * p0 + u * p1
-        elif t < 7.40:
+        elif t < 7.35:
             ball_xy[f] = tracks[2][1][f] + [-0.25, -0.1]
-        elif t < 8.15:
-            u = (t - 7.40) / 0.75
+        elif t < 7.80:
+            u = (t - 7.35) / 0.45
             p0 = tracks[2][1][f]
             p1 = tracks[3][1][f]
             ball_xy[f] = (1 - u) * p0 + u * p1
