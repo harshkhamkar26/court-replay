@@ -43,6 +43,10 @@ def _parser() -> _Parser:
     demo.add_argument("--league", choices=("nba", "fiba"), default="nba")
     demo.add_argument("-o", type=Path, default=Path("build/demo"))
 
+    web = sub.add_parser("web", help="launch the interactive web UI dashboard on localhost")
+    web.add_argument("--host", default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8000)
+
     imp = sub.add_parser("import", help="import CSV/Parquet/JSON or SportVU tracking")
     imp.add_argument("source", type=Path)
     imp.add_argument("--format", choices=("table", "sportvu"), default="table")
@@ -160,6 +164,10 @@ def main(argv: list[str] | None = None) -> int:
             save_clip(clip, args.o)
             if not args.no_view:
                 run_viewer(clip)
+        elif args.command == "web":
+            import uvicorn
+
+            uvicorn.run("court_replay.web:app", host=args.host, port=args.port, reload=False)
         elif args.command == "import":
             if args.format == "sportvu":
                 clip = import_sportvu_json(

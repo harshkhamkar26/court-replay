@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>court-replay Studio — Basketball Tactical Analytics</title>
+<style>
+  :root {
+    --bg: #080d12;
+    --panel: #0f161e;
+    --panel-2: #141e28;
+    --border: #20303e;
+    --text: #eef3f7;
+    --muted: #8aa2b3;
+    --dim: #5e7688;
+    --home: #e63946;
+    --away: #3b82f6;
+    --gold: #ffcb69;
+    --orange: #ff8c32;
+    --mint: #34d399;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    background: radial-gradient(circle at 20% 0%, #101b27 0%, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.45;
+  }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-variant-numeric: tabular-nums; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px;
+    background: rgba(11, 17, 23, 0.9);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 40;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, var(--home), var(--orange));
+    display: grid; place-items: center; font-weight: 800; font-size: 16px;
+    box-shadow: 0 4px 14px rgba(230, 57, 70, 0.35);
+  }
+  .brand h1 { font-size: 17px; letter-spacing: 0.04em; font-weight: 700; }
+  .brand small { display: block; font-size: 11px; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+  nav { display: flex; gap: 6px; background: var(--panel); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+  nav button {
+    background: transparent; color: var(--muted); border: none; padding: 7px 14px;
+    border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.15s;
+  }
+  nav button:hover { color: var(--text); }
+  nav button.active { background: #1e2d3d; color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+  .league-switch { display: flex; gap: 4px; align-items: center; }
+  .pill {
+    padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--muted); font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .pill.active { background: var(--text); color: #080d12; border-color: var(--text); }
+  main { max-width: 1480px; margin: 0 auto; padding: 20px 24px 48px; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+
+  /* KPI Strip */
+  .kpi-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px; margin-bottom: 16px;
+  }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 13px 16px;
+  }
+  .kpi .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .kpi .value { font-size: 22px; font-weight: 700; }
+  .kpi .sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+  /* Replay Grid */
+  .studio-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+  @media (max-width: 1080px) { .studio-grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px;
+  }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+  .court-wrap {
+    position: relative; background: #0b1117; border-radius: 10px; overflow: hidden;
+    border: 1px solid var(--border); aspect-ratio: 16 / 9;
+  }
+  #courtCanvas, #skiaImg, #demoVideo { width: 100%; height: 100%; display: block; object-fit: contain; }
+  #courtCanvas { cursor: crosshair; }
+  .screen-badge {
+    position: absolute; top: 12px; left: 12px; padding: 5px 11px; border-radius: 999px;
+    background: rgba(255, 203, 105, 0.16); border: 1px solid var(--gold);
+    color: var(--gold); font-size: 11px; font-weight: 700; letter-spacing: 0.06em;
+    display: none;
+  }
+  .zone-badge {
+    position: absolute; top: 12px; right: 12px; padding: 5px 11px; border-radius: 999px;
+    background: rgba(15, 22, 30, 0.86); border: 1px solid var(--border);
+    color: var(--text); font-size: 11px; font-weight: 600;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+  }
+  .btn {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600;
+    transition: all 0.15s;
+  }
+  .btn:hover { background: #1d2b3a; }
+  .btn.primary { background: var(--home); border-color: var(--home); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.toggle.on { background: rgba(59, 130, 246, 0.2); border-color: var(--away); color: #93c5fd; }
+  .scrubber { flex: 1; min-width: 160px; accent-color: var(--home); cursor: pointer; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  select.btn { padding: 6px 10px; }
+  .mode-bar { display: flex; gap: 6px; margin-bottom: 10px; }
+
+  /* Side telemetry */
+  .side-stack { display: flex; flex-direction: column; gap: 12px; }
+  .meter-row { margin-bottom: 12px; }
+  .meter-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+  .meter-bar { height: 7px; border-radius: 999px; background: #1c2a37; overflow: hidden; display: flex; }
+  .bar-home { background: var(--home); transition: width 0.1s; }
+  .bar-away { background: var(--away); transition: width 0.1s; }
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); flex-wrap: wrap; margin-top: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 5px; vertical-align: middle; }
+  .player-card { font-size: 13px; }
+  .player-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .mini { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .mini .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .mini .v { font-size: 16px; font-weight: 700; margin-top: 2px; }
+
+  /* Analytics Tab */
+  .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .chart-svg { width: 100%; height: 220px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+  th { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; }
+  tr.clickable:hover { background: var(--panel-2); cursor: pointer; }
+  .role-chip {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  }
+  .role-home { background: rgba(230,57,70,0.2); color: #fca5a5; }
+  .role-away { background: rgba(59,130,246,0.2); color: #93c5fd; }
+  .role-referee { background: rgba(255,203,105,0.2); color: var(--gold); }
+
+  /* Pipeline Tab */
+  .pipe-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .pipe-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 16px; position: relative;
+  }
+  .pipe-num {
+    display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px;
+    background: rgba(255, 140, 50, 0.2); color: var(--orange); font-size: 12px; font-weight: 800; margin-bottom: 10px;
+  }
+  .pipe-card h3 { font-size: 15px; margin-bottom: 6px; }
+  .pipe-card p { font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+  .tag { display: inline-block; font-size: 10.5px; padding: 2px 7px; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--border); color: #93c5fd; margin: 2px 2px 0 0; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; color: var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">CR</div>
+    <div>
+      <h1>court-replay Studio</h1>
+      <small>Basketball Spatial Analytics &amp; Tactical Replay</small>
+    </div>
+  </div>
+  <nav>
+    <button class="active" data-tab="studio">Tactical Replay</button>
+    <button data-tab="analytics">Analytics &amp; Shot Zones</button>
+    <button data-tab="pipeline">How It Works</button>
+  </nav>
+  <div class="league-switch">
+    <button class="pill active" data-league="nba">NBA</button>
+    <button class="pill" data-league="fiba">FIBA</button>
+  </div>
+</header>
+
+<main>
+  <!-- KPI STRIP -->
+  <section class="kpi-strip">
+    <div class="kpi"><div class="label">League &amp; Court</div><div class="value mono" id="kpiCourt">NBA</div><div class="sub" id="kpiDims">28.65 × 15.24 m</div></div>
+    <div class="kpi"><div class="label">Possession Share</div><div class="value mono" id="kpiPoss">—</div><div class="sub">Crimson / Cobalt</div></div>
+    <div class="kpi"><div class="label">Passes Counted</div><div class="value mono" id="kpiPass">—</div><div class="sub">Airborne-debounced</div></div>
+    <div class="kpi"><div class="label">Mean Ball Pressure</div><div class="value mono" id="kpiPress">—</div><div class="sub">Nearest defender distance</div></div>
+    <div class="kpi"><div class="label">Pick-and-Roll Screens</div><div class="value mono" id="kpiScreens">—</div><div class="sub">Heuristic intervals</div></div>
+    <div class="kpi"><div class="label">Peak Home Spacing</div><div class="value mono" id="kpiSpace">—</div><div class="sub">Convex hull / half-court</div></div>
+  </section>
+
+  <!-- TAB 1: TACTICAL REPLAY STUDIO -->
+  <section class="tab active" id="tab-studio">
+    <div class="studio-grid">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <div class="mode-bar" style="margin:0;">
+            <button class="pill active" data-mode="canvas">Interactive Court (60 FPS)</button>
+            <button class="pill" data-mode="skia">HD Skia Frame</button>
+            <button class="pill" data-mode="video">Exported 1080p MP4</button>
+          </div>
+          <span class="mono" style="font-size:13px;color:var(--gold);" id="clockDisplay">00:00.0 / 00:10.0</span>
+        </div>
+
+        <div class="court-wrap">
+          <canvas id="courtCanvas" width="1280" height="720"></canvas>
+          <img id="skiaImg" alt="Skia rendered frame" style="display:none;" />
+          <video id="demoVideo" controls style="display:none;" src="/media/demo.mp4"></video>
+          <div class="screen-badge" id="screenBadge">⚡ ACTIVE PICK-AND-ROLL SCREEN</div>
+          <div class="zone-badge" id="zoneBadge">Zone: —</div>
+        </div>
+
+        <div class="controls" id="playbackControls">
+          <button class="btn primary" id="btnPlay">▶ Play</button>
+          <button class="btn" id="btnBack">−2s</button>
+          <button class="btn" id="btnFwd">+2s</button>
+          <input type="range" class="scrubber" id="scrubber" min="0" max="299" value="155" />
+          <select class="btn" id="speedSelect">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+          <span class="mono" style="font-size:11px;color:var(--muted);" id="frameNum">F 155</span>
+        </div>
+
+        <div class="toggles" id="overlayToggles">
+          <button class="btn toggle on" data-opt="trails">Trails (T)</button>
+          <button class="btn toggle on" data-opt="shape">Spacing Hull (S)</button>
+          <button class="btn toggle on" data-opt="control">Voronoi Control (C)</button>
+          <button class="btn toggle on" data-opt="lines">Defensive Shell (D)</button>
+          <button class="btn toggle on" data-opt="pressure">Ball Pressure (P)</button>
+          <select class="btn" id="labelSelect">
+            <option value="speed" selected>Labels: Speed (km/h)</option>
+            <option value="id">Labels: Track ID</option>
+            <option value="off">Labels: Off</option>
+          </select>
+          <select class="btn" id="heatSelect">
+            <option value="none" selected>Heatmap: Off</option>
+            <option value="home">Heatmap: Crimson</option>
+            <option value="away">Heatmap: Cobalt</option>
+          </select>
+        </div>
+        <p class="hint">Tip: Click any player directly on the court to inspect live speed, distance, and role. Press <code>Space</code> to play/pause or <code>← / →</code> to seek ±2 seconds.</p>
+      </div>
+
+      <div class="side-stack">
+        <div class="card">
+          <h2>Live Frame Telemetry <span class="mono" id="telStatus" style="color:var(--mint);">● LIVE</span></h2>
+          <div class="meter-row">
+            <div class="meter-head"><span>Possession (cumulative)</span><span class="mono" id="telPoss">—</span></div>
+            <div class="meter-bar"><div class="bar-home" id="barPossHome"></div><div class="bar-away" id="barPossAway"></div></div>
+          </div>
+          <div class="meter-row">
+            <div class="meter-head"><span>Court Space Control (now)</span><span class="mono" id="telSpace">—</span></div>
+            <div class="meter-bar"><div class="bar-home" id="barSpaceHome"></div><div class="bar-away" id="barSpaceAway"></div></div>
+          </div>
+          <div class="player-grid">
+            <div class="mini"><div class="k">Home Spacing</div><div class="v mono" style="color:#fca5a5" id="telHomeArea">—</div></div>
+            <div class="mini"><div class="k">Away Spacing</div><div class="v mono" style="color:#93c5fd" id="telAwayArea">—</div></div>
+            <div class="mini"><div class="k">Ball Pressure</div><div class="v mono" style="color:var(--gold)" id="telPress">—</div></div>
+            <div class="mini"><div class="k">Closeout Vel.</div><div class="v mono" id="telClose">—</div></div>
+            <div class="mini"><div class="k">Passes (H / A)</div><div class="v mono" id="telPasses">—</div></div>
+            <div class="mini"><div class="k">Paint Touches (H)</div><div class="v mono" id="telPaint">—</div></div>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--home)"></i>Crimson (Home Offense)</span>
+            <span><i class="dot" style="background:var(--away)"></i>Cobalt (Away Defense)</span>
+            <span><i class="dot" style="background:var(--gold)"></i>Referee / Screen</span>
+            <span><i class="dot" style="background:var(--orange)"></i>Basketball</span>
+          </div>
+        </div>
+
+        <div class="card player-card">
+          <h2>Selected Player Scouting <button class="pill" id="btnClearSel" style="font-size:10px;padding:2px 8px;">Clear</button></h2>
+          <div id="playerTitle" style="font-size:15px;font-weight:700;">Track 1 · Home</div>
+          <div style="font-size:12px;color:var(--muted);" id="playerSub">Click any circle on the court to switch</div>
+          <div class="player-grid">
+            <div class="mini"><div class="k">Current Speed</div><div class="v mono" id="pSpeed">—</div></div>
+            <div class="mini"><div class="k">Distance Covered</div><div class="v mono" id="pDist">—</div></div>
+            <div class="mini"><div class="k">Top Speed (clip)</div><div class="v mono" id="pTop">—</div></div>
+            <div class="mini"><div class="k">Observed Frames</div><div class="v mono" id="pObs">—</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Pick-and-Roll Screens</h2>
+          <div id="screenList" style="font-size:12.5px;color:var(--muted);">Loading…</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: ANALYTICS & SHOT ZONES -->
+  <section class="tab" id="tab-analytics">
+    <div class="charts-grid">
+      <div class="card">
+        <h2>Ball Pressure (m) &amp; Screen Windows</h2>
+        <svg class="chart-svg" id="chartPressure" viewBox="0 0 600 220"></svg>
+        <p class="hint">Lower values mean tighter on-ball coverage. Gold shaded bands mark detected pick-and-roll screen intervals.</p>
+      </div>
+      <div class="card">
+        <h2>Team Spacing Area (m²) Over Possession</h2>
+        <svg class="chart-svg" id="chartSpacing" viewBox="0 0 600 220"></svg>
+        <p class="hint">Crimson vs Cobalt convex hull area. Watch Crimson expand when the shooters hold the corners &amp; wings.</p>
+      </div>
+      <div class="card">
+        <h2>Voronoi Court Space Control (%)</h2>
+        <svg class="chart-svg" id="chartControl" viewBox="0 0 600 220"></svg>
+        <p class="hint">Percentage of the court closer to a Crimson player vs a Cobalt defender on each frame.</p>
+      </div>
+      <div class="card">
+        <h2>Ball Shot-Zone Time Distribution</h2>
+        <svg class="chart-svg" id="chartZones" viewBox="0 0 600 220"></svg>
+        <p class="hint">Real-time zone classification of ball possession frames relative to the attacked basket.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Full Player Telemetry Summary <span style="font-size:11px;color:var(--dim);">Click a row to highlight in Replay</span></h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Track</th><th>Role</th><th>Distance (m)</th><th>Mean Speed (km/h)</th><th>Top Speed (km/h)</th><th>Sprints</th><th>Observed Frames</th></tr></thead>
+          <tbody id="playerTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: HOW IT WORKS -->
+  <section class="tab" id="tab-pipeline">
+    <div class="pipe-steps">
+      <div class="pipe-card"><div class="pipe-num">1</div><h3>Object Detection</h3><p>Detects players, referees, and the basketball in every broadcast frame using Apache-2.0 transformer models.</p><span class="tag">RF-DETR</span><span class="tag">extract/detect.py</span></div>
+      <div class="pipe-card"><div class="pipe-num">2</div><h3>Multi-Object Tracking</h3><p>Assigns persistent track IDs across dense paint crossings and resets cleanly at broadcast shot cuts.</p><span class="tag">ByteTrack</span><span class="tag">supervision</span><span class="tag">extract/track.py</span></div>
+      <div class="pipe-card"><div class="pipe-num">3</div><h3>Team Clustering</h3><p>Samples torso jerseys in perceptual CIELAB colour space to separate Home, Away, and Referee tracks.</p><span class="tag">KMeans</span><span class="tag">CIELAB</span><span class="tag">extract/teams.py</span></div>
+      <div class="pipe-card"><div class="pipe-num">4</div><h3>Court Homography</h3><p>Maps angled TV frames onto flat NBA/FIBA metre coordinates using confirmed landmarks, RANSAC, and optical flow.</p><span class="tag">OpenCV RANSAC</span><span class="tag">Lucas-Kanade</span><span class="tag">extract/homography.py</span></div>
+      <div class="pipe-card"><div class="pipe-num">5</div><h3>Analytics &amp; Export</h3><p>Computes spacing, Voronoi control, pressure, screens, and shot zones — rendered with Skia &amp; piped to H.264 MP4.</p><span class="tag">skia-python</span><span class="tag">pygame-ce</span><span class="tag">imageio-ffmpeg</span></div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="card">
+        <h2>Football (<code>pitch-replay</code>) → Basketball (<code>court-replay</code>)</h2>
+        <table>
+          <thead><tr><th>Component</th><th>Football Original</th><th>Basketball Replica</th></tr></thead>
+          <tbody>
+            <tr><td>Dimensions</td><td>105 × 68 m pitch</td><td>NBA 28.65 × 15.24 m / FIBA 28.0 × 15.0 m</td></tr>
+            <tr><td>Players</td><td>22 + officials</td><td>10 (5v5) + 3 officials</td></tr>
+            <tr><td>Speed Window</td><td>0.6 s centered</td><td>0.5 s centered (explosive bursts)</td></tr>
+            <tr><td>Burst Threshold</td><td>≥ 7.0 m/s (1.0 s)</td><td>≥ 5.5 m/s (0.6 s)</td></tr>
+            <tr><td>Defensive Metric</td><td>High back line height</td><td>Defensive shell depth &amp; paint protection</td></tr>
+            <tr><td>Extra Upgrades</td><td>—</td><td>Spacing index, pressure/closeout, screens, shot zones</td></tr>
+            <tr><td>License</td><td>MIT (zero GPL imports)</td><td>MIT (zero GPL imports)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Rendered 1080p Broadcast Frame</h2>
+        <img src="/media/demo.png" alt="Rendered 1080p court-replay demo" style="width:100%;border-radius:8px;border:1px solid var(--border);margin-bottom:10px;" />
+        <p class="hint">Generated directly by <code>python -m court_replay.cli render build/demo -o build/demo.mp4 --trails --shape --control --lines --pressure --labels speed</code>.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+let DATA = null;
+let league = "nba";
+let mode = "canvas";
+let frameIdx = 155;
+let playing = false;
+let speed = 1.0;
+let selectedTrack = 1;
+let rafId = null;
+let lastTs = null;
+let skiaTimer = null;
+const opts = { trails: true, shape: true, control: true, lines: true, pressure: true, labels: "speed", heatmap: "none" };
+
+const canvas = document.getElementById("courtCanvas");
+const ctx = canvas.getContext("2d");
+
+async function loadLeague(l) {
+  league = l;
+  const res = await fetch(`/api/data?league=${l}`);
+  DATA = await res.json();
+  frameIdx = Math.min(frameIdx, DATA.meta.n_frames - 1);
+  document.getElementById("scrubber").max = DATA.meta.n_frames - 1;
+  document.getElementById("scrubber").value = frameIdx;
+  populateSummary();
+  renderCharts();
+  renderCurrent();
+}
+
+function populateSummary() {
+  const { meta, spec, summary } = DATA;
+  document.getElementById("kpiCourt").textContent = spec.league.toUpperCase();
+  document.getElementById("kpiDims").textContent = `${spec.court_length.toFixed(2)} × ${spec.court_width.toFixed(2)} m`;
+  document.getElementById("kpiPoss").textContent = `${Math.round(summary.possession_share.home * 100)}% / ${Math.round(summary.possession_share.away * 100)}%`;
+  document.getElementById("kpiPass").textContent = `${summary.pass_count.home} / ${summary.pass_count.away}`;
+  document.getElementById("kpiPress").textContent = summary.mean_ball_pressure_m != null ? `${summary.mean_ball_pressure_m.toFixed(2)} m` : "—";
+  document.getElementById("kpiScreens").textContent = String(summary.screen_events.length);
+  const peakIdx = Math.max(...DATA.frames.map(f => f.spacing_home || 0));
+  document.getElementById("kpiSpace").textContent = `${Math.round(peakIdx * 100)}%`;
+
+  const sl = document.getElementById("screenList");
+  if (!summary.screen_events.length) {
+    sl.textContent = "No sustained screen events detected.";
+  } else {
+    sl.innerHTML = summary.screen_events.map(ev =>
+      `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+        <span>Screener <strong>#${ev.screener_track_id}</strong> on Def <strong>#${ev.defender_track_id}</strong></span>
+        <button class="pill" onclick="jumpTo(${ev.start_frame})">${(ev.start_frame / meta.fps).toFixed(1)}s–${(ev.end_frame / meta.fps).toFixed(1)}s</button>
+      </div>`
+    ).join("");
+  }
+
+  const tbody = document.getElementById("playerTableBody");
+  tbody.innerHTML = Object.entries(summary.tracks).map(([tid, t]) => {
+    const cls = t.role === "home" ? "role-home" : t.role === "away" ? "role-away" : "role-referee";
+    return `<tr class="clickable" onclick="selectAndJump(${tid})">
+      <td class="mono"><strong>#${tid}</strong></td>
+      <td><span class="role-chip ${cls}">${t.role}</span></td>
+      <td class="mono">${t.distance_m.toFixed(1)}</td>
+      <td class="mono">${t.mean_speed_mps != null ? (t.mean_speed_mps * 3.6).toFixed(1) : "—"}</td>
+      <td class="mono">${t.top_speed_smoothed_mps != null ? (t.top_speed_smoothed_mps * 3.6).toFixed(1) : "—"}</td>
+      <td class="mono">${t.sprints}</td>
+      <td class="mono">${t.observed_frames}</td>
+    </tr>`;
+  }).join("");
+}
+
+window.jumpTo = (f) => {
+  frameIdx = f;
+  document.getElementById("scrubber").value = f;
+  renderCurrent();
+};
+
+window.selectAndJump = (tid) => {
+  selectedTrack = Number(tid);
+  document.querySelector('nav button[data-tab="studio"]').click();
+  renderCurrent();
+};
+
+function courtTransform() {
+  const sp = DATA.spec;
+  const pad = 44;
+  const W = canvas.width, H = canvas.height;
+  const scale = Math.min((W - pad * 2) / sp.court_length, (H - pad * 2) / sp.court_width);
+  return { cx: W / 2, cy: H / 2, scale };
+}
+function toPx(x, y, tr) { return [tr.cx + x * tr.scale, tr.cy + y * tr.scale]; }
+
+function hull(pts) {
+  if (pts.length < 3) return [];
+  const s = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of s) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...s].reverse()) { while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+
+function drawCourtBase(tr) {
+  const sp = DATA.spec;
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = "#0b1117";
+  ctx.fillRect(0, 0, W, H);
+
+  const [x0, y0] = toPx(-sp.half_length, -sp.half_width, tr);
+  const cw = sp.court_length * tr.scale, ch = sp.court_width * tr.scale;
+
+  // Apron
+  ctx.fillStyle = "#141c24";
+  ctx.fillRect(x0 - 20, y0 - 20, cw + 40, ch + 40);
+
+  // Maple hardwood strips
+  const strips = 18;
+  for (let i = 0; i < strips; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "#332a22" : "#2b241e";
+    ctx.fillRect(x0, y0 + (i * ch) / strips, cw, ch / strips + 0.5);
+  }
+
+  // Painted keys
+  ctx.fillStyle = "rgba(30, 45, 59, 0.92)";
+  for (const poly of [sp.paint_left, sp.paint_right]) {
+    ctx.beginPath();
+    poly.forEach(([x, y], i) => { const [px, py] = toPx(x, y, tr); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.closePath(); ctx.fill();
+  }
+
+  // Midcourt circle
+  const [mx, my] = toPx(0, 0, tr);
+  ctx.fillStyle = "rgba(30, 45, 59, 0.55)";
+  ctx.beginPath(); ctx.arc(mx, my, sp.centre_circle_radius * tr.scale, 0, Math.PI * 2); ctx.fill();
+
+  ctx.strokeStyle = "rgba(226, 232, 238, 0.85)";
+  ctx.lineWidth = 2;
+  // Midcourt line + circles
+  ctx.beginPath(); ctx.moveTo(mx, y0); ctx.lineTo(mx, y0 + ch); ctx.stroke();
+  ctx.beginPath(); ctx.arc(mx, my, sp.centre_circle_radius * tr.scale, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(mx, my, 0.55 * tr.scale, 0, Math.PI * 2); ctx.stroke();
+
+  for (const [side, sign, poly, rim] of [
+    ["left", -1, sp.paint_left, sp.rim_left],
+    ["right", 1, sp.paint_right, sp.rim_right],
+  ]) {
+    // Key outline
+    ctx.beginPath();
+    poly.forEach(([x, y], i) => { const [px, py] = toPx(x, y, tr); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.closePath(); ctx.stroke();
+
+    // FT circle (solid outer, dashed inner)
+    const baseX = sign * sp.half_length;
+    const ftX = baseX - sign * sp.paint_depth;
+    const [fx, fy] = toPx(ftX, 0, tr);
+    const fr = sp.ft_circle_radius * tr.scale;
+    ctx.beginPath(); ctx.arc(fx, fy, fr, sign < 0 ? -Math.PI / 2 : Math.PI / 2, sign < 0 ? Math.PI / 2 : 3 * Math.PI / 2); ctx.stroke();
+    ctx.save(); ctx.setLineDash([7, 6]);
+    ctx.beginPath(); ctx.arc(fx, fy, fr, sign < 0 ? Math.PI / 2 : -Math.PI / 2, sign < 0 ? 3 * Math.PI / 2 : Math.PI / 2); ctx.stroke();
+    ctx.restore();
+
+    // Restricted area
+    const [rx, ry] = toPx(rim[0], rim[1], tr);
+    ctx.beginPath(); ctx.arc(rx, ry, sp.restricted_radius * tr.scale, sign < 0 ? -Math.PI / 2 : Math.PI / 2, sign < 0 ? Math.PI / 2 : 3 * Math.PI / 2); ctx.stroke();
+
+    // 3PT straight corners + arc
+    const breakX = rim[0] - sign * sp.three_break_dx;
+    for (const sy of [-1, 1]) {
+      const [a, b] = toPx(baseX, sy * sp.corner_three_y, tr);
+      const [c, d] = toPx(breakX, sy * sp.corner_three_y, tr);
+      ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke();
+    }
+    const ang = Math.asin(sp.corner_three_y / sp.three_arc_radius);
+    const a0 = sign < 0 ? -ang : Math.PI - ang;
+    ctx.beginPath(); ctx.arc(rx, ry, sp.three_arc_radius * tr.scale, a0, a0 + 2 * ang); ctx.stroke();
+
+    // Backboard & rim
+    const bbX = baseX - sign * sp.backboard_offset_from_baseline;
+    const [bx0, by0] = toPx(bbX, -sp.backboard_width / 2, tr);
+    const [bx1, by1] = toPx(bbX, sp.backboard_width / 2, tr);
+    ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = "#f4f7fa";
+    ctx.beginPath(); ctx.moveTo(bx0, by0); ctx.lineTo(bx1, by1); ctx.stroke();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = "#ff6a2b";
+    ctx.beginPath(); ctx.arc(rx, ry, sp.rim_radius * tr.scale, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Outer court border
+  ctx.lineWidth = 2.4;
+  ctx.strokeRect(x0, y0, cw, ch);
+}
+
+function drawCanvasFrame() {
+  if (!DATA) return;
+  const fr = DATA.frames[frameIdx];
+  const sp = DATA.spec;
+  const tr = courtTransform();
+  drawCourtBase(tr);
+
+  // Voronoi space control overlay
+  if (opts.control) {
+    const home = fr.entities.filter(e => e.role === "home");
+    const away = fr.entities.filter(e => e.role === "away");
+    if (home.length >= 3 && away.length >= 3) {
+      const step = 0.65;
+      for (let x = -sp.half_length; x < sp.half_length; x += step) {
+        for (let y = -sp.half_width; y < sp.half_width; y += step) {
+          const cxm = x + step / 2, cym = y + step / 2;
+          const dh = Math.min(...home.map(p => (p.x - cxm) ** 2 + (p.y - cym) ** 2));
+          const da = Math.min(...away.map(p => (p.x - cxm) ** 2 + (p.y - cym) ** 2));
+          ctx.fillStyle = dh < da ? "rgba(230, 57, 70, 0.20)" : "rgba(59, 130, 246, 0.20)";
+          const [px, py] = toPx(x, y, tr);
+          ctx.fillRect(px, py, step * tr.scale + 0.6, step * tr.scale + 0.6);
+        }
+      }
+    }
+  }
+
+  // Density heatmap
+  if (opts.heatmap === "home" || opts.heatmap === "away") {
+    const col = opts.heatmap === "home" ? "rgba(230,57,70,0.04)" : "rgba(59,130,246,0.04)";
+    ctx.fillStyle = col;
+    for (let i = 0; i < DATA.frames.length; i += 2) {
+      for (const e of DATA.frames[i].entities) {
+        if (e.role !== opts.heatmap) continue;
+        const [px, py] = toPx(e.x, e.y, tr);
+        ctx.beginPath(); ctx.arc(px, py, 22, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  // Defensive shell lines
+  if (opts.lines) {
+    for (const [x, depth, col] of [
+      [fr.shell_home_x, fr.shell_home, "#f07178"],
+      [fr.shell_away_x, fr.shell_away, "#60a5fa"],
+    ]) {
+      if (x == null) continue;
+      const [px, yTop] = toPx(x, -sp.half_width, tr);
+      const [, yBot] = toPx(x, sp.half_width, tr);
+      ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
+      ctx.beginPath(); ctx.moveTo(px, yTop); ctx.lineTo(px, yBot); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = col; ctx.font = "600 12px ui-monospace, monospace";
+      ctx.fillText(`shell ${depth.toFixed(1)} m`, px + 6, yBot - 10);
+    }
+  }
+
+  // Team spacing convex hull
+  if (opts.shape) {
+    for (const [role, fill, stroke] of [
+      ["home", "rgba(230,57,70,0.14)", "rgba(230,57,70,0.75)"],
+      ["away", "rgba(59,130,246,0.14)", "rgba(59,130,246,0.75)"],
+    ]) {
+      const h = hull(fr.entities.filter(e => e.role === role).map(e => [e.x, e.y]));
+      if (h.length >= 3) {
+        ctx.beginPath();
+        h.forEach(([x, y], i) => { const [px, py] = toPx(x, y, tr); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+        ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke();
+      }
+    }
+  }
+
+  // Movement trails (last 3 seconds)
+  if (opts.trails) {
+    const start = Math.max(0, frameIdx - Math.round(DATA.meta.fps * 3));
+    const byId = {};
+    for (let i = start; i <= frameIdx; i++) {
+      for (const e of DATA.frames[i].entities) {
+        (byId[e.id] = byId[e.id] || { role: e.role, pts: [] }).pts.push(toPx(e.x, e.y, tr));
+      }
+    }
+    for (const trk of Object.values(byId)) {
+      if (trk.pts.length < 2) continue;
+      ctx.beginPath();
+      trk.pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+      ctx.strokeStyle = trk.role === "home" ? "rgba(230,57,70,0.45)" : trk.role === "away" ? "rgba(59,130,246,0.45)" : trk.role === "ball" ? "rgba(255,140,50,0.7)" : "rgba(255,203,105,0.4)";
+      ctx.lineWidth = trk.role === "ball" ? 2.6 : 2;
+      ctx.stroke();
+    }
+  }
+
+  // Ball pressure vector
+  const activeScreens = DATA.summary.screen_events.filter(ev => frameIdx >= ev.start_frame && frameIdx <= ev.end_frame);
+  if (opts.pressure && fr.owner_id != null && fr.pressure_m != null) {
+    const handler = fr.entities.find(e => e.id === fr.owner_id);
+    const defRole = fr.owner_role === "home" ? "away" : "home";
+    const defs = fr.entities.filter(e => e.role === defRole);
+    if (handler && defs.length) {
+      let best = defs[0], bd = Infinity;
+      for (const d of defs) { const dd = Math.hypot(d.x - handler.x, d.y - handler.y); if (dd < bd) { bd = dd; best = d; } }
+      const [x1, y1] = toPx(handler.x, handler.y, tr), [x2, y2] = toPx(best.x, best.y, tr);
+      ctx.save(); ctx.strokeStyle = "#ffcb69"; ctx.lineWidth = 2.4; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = "#ffcb69"; ctx.font = "700 12px ui-monospace, monospace";
+      ctx.fillText(`${bd.toFixed(2)} m`, (x1 + x2) / 2, (y1 + y2) / 2 - 8);
+    }
+  }
+
+  // Draw players then ball on top
+  const screeners = new Set(activeScreens.map(s => s.screener_track_id));
+  const sorted = [...fr.entities].sort((a, b) => (a.role === "ball") - (b.role === "ball"));
+  for (const e of sorted) {
+    const [px, py] = toPx(e.x, e.y, tr);
+    const r = e.role === "ball" ? 8 : 13;
+    if (opts.pressure && screeners.has(e.id)) {
+      ctx.strokeStyle = "#ffcb69"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(px, py, r + 7, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (e.id === selectedTrack) {
+      ctx.strokeStyle = "#f5f1d6"; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(px, py, r + 6, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = "#080d12"; ctx.beginPath(); ctx.arc(px, py, r + 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = e.role === "home" ? "#e63946" : e.role === "away" ? "#3b82f6" : e.role === "ball" ? "#ff8c32" : "#ffcb69";
+    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+    if (e.role === "ball") { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke(); }
+
+    if (opts.labels !== "off" && e.role !== "ball") {
+      const txt = opts.labels === "id" ? String(e.id) : (e.spd != null ? `${Math.round(e.spd * 3.6)} km/h` : "");
+      if (txt) {
+        ctx.font = "600 12px ui-monospace, monospace";
+        ctx.fillStyle = (opts.labels === "speed" && e.spd >= 5.5) ? "#ffcb69" : "#eef3f7";
+        ctx.fillText(txt, px + r + 5, py + 4);
+      }
+    }
+  }
+}
+
+function updateTelemetry() {
+  if (!DATA) return;
+  const fr = DATA.frames[frameIdx];
+  document.getElementById("frameNum").textContent = `F ${frameIdx}`;
+  document.getElementById("clockDisplay").textContent = `${fmtClock(fr.t)} / ${fmtClock(DATA.meta.duration_s)}`;
+  document.getElementById("telPoss").textContent = `${Math.round(fr.poss_home * 100)}% / ${Math.round(fr.poss_away * 100)}%`;
+  document.getElementById("barPossHome").style.width = `${fr.poss_home * 100}%`;
+  document.getElementById("barPossAway").style.width = `${fr.poss_away * 100}%`;
+
+  const sh = fr.space_home != null ? Math.round(fr.space_home * 100) : null;
+  const sa = fr.space_away != null ? Math.round(fr.space_away * 100) : null;
+  document.getElementById("telSpace").textContent = sh != null ? `${sh}% / ${sa}%` : "—";
+  document.getElementById("barSpaceHome").style.width = `${sh || 0}%`;
+  document.getElementById("barSpaceAway").style.width = `${sa || 0}%`;
+
+  document.getElementById("telHomeArea").textContent = fr.area_home != null ? `${fr.area_home.toFixed(0)} m² (${Math.round(fr.spacing_home * 100)}%)` : "—";
+  document.getElementById("telAwayArea").textContent = fr.area_away != null ? `${fr.area_away.toFixed(0)} m² (${Math.round(fr.spacing_away * 100)}%)` : "—";
+  document.getElementById("telPress").textContent = fr.pressure_m != null ? `${fr.pressure_m.toFixed(2)} m` : "—";
+  document.getElementById("telClose").textContent = fr.closeout_mps != null ? `${fr.closeout_mps >= 0 ? "+" : ""}${fr.closeout_mps.toFixed(1)} m/s` : "—";
+  document.getElementById("telPasses").textContent = `${fr.passes_home} / ${fr.passes_away}`;
+  document.getElementById("telPaint").textContent = fr.paint_home != null ? String(Math.round(fr.paint_home)) : "—";
+
+  const hasScreen = DATA.summary.screen_events.some(ev => frameIdx >= ev.start_frame && frameIdx <= ev.end_frame);
+  document.getElementById("screenBadge").style.display = hasScreen ? "block" : "none";
+  document.getElementById("zoneBadge").textContent = `Zone: ${fr.ball_zone || "—"}`;
+
+  if (selectedTrack != null && DATA.summary.tracks[String(selectedTrack)]) {
+    const tmeta = DATA.summary.tracks[String(selectedTrack)];
+    const ent = fr.entities.find(e => e.id === selectedTrack);
+    document.getElementById("playerTitle").textContent = `Track #${selectedTrack} · ${tmeta.role.toUpperCase()}`;
+    document.getElementById("playerSub").textContent = ent ? `Court (${ent.x.toFixed(1)} m, ${ent.y.toFixed(1)} m)` : "Not observed this frame";
+    document.getElementById("pSpeed").textContent = ent && ent.spd != null ? `${(ent.spd * 3.6).toFixed(1)} km/h` : "—";
+    document.getElementById("pDist").textContent = ent && ent.dist != null ? `${ent.dist.toFixed(1)} m` : `${tmeta.distance_m.toFixed(1)} m`;
+    document.getElementById("pTop").textContent = tmeta.top_speed_smoothed_mps != null ? `${(tmeta.top_speed_smoothed_mps * 3.6).toFixed(1)} km/h` : "—";
+    document.getElementById("pObs").textContent = String(tmeta.observed_frames);
+  } else {
+    document.getElementById("playerTitle").textContent = "No player selected";
+    document.getElementById("playerSub").textContent = "Click any circle on the court";
+    ["pSpeed", "pDist", "pTop", "pObs"].forEach(id => document.getElementById(id).textContent = "—");
+  }
+}
+
+function updateSkiaImage() {
+  clearTimeout(skiaTimer);
+  skiaTimer = setTimeout(() => {
+    const q = new URLSearchParams({
+      league, frame: frameIdx, trails: opts.trails, shape: opts.shape,
+      control: opts.control, lines: opts.lines, pressure: opts.pressure,
+      heatmap: opts.heatmap, labels: opts.labels,
+    });
+    if (selectedTrack != null) q.set("selected", selectedTrack);
+    document.getElementById("skiaImg").src = `/api/frame?${q}`;
+  }, 40);
+}
+
+function renderCurrent() {
+  if (!DATA) return;
+  updateTelemetry();
+  if (mode === "canvas") drawCanvasFrame();
+  else if (mode === "skia") updateSkiaImage();
+}
+
+function fmtClock(s) {
+  const m = Math.floor(s / 60);
+  const r = (s - m * 60).toFixed(1).padStart(4, "0");
+  return `${String(m).padStart(2, "0")}:${r}`;
+}
+
+function renderLineChart(svgId, seriesList, yMax, yUnit, bands = []) {
+  const svg = document.getElementById(svgId);
+  const W = 600, H = 220, padL = 42, padR = 14, padT = 16, padB = 28;
+  const n = DATA.frames.length;
+  const x = f => padL + (f / Math.max(1, n - 1)) * (W - padL - padR);
+  const y = v => H - padB - (v / yMax) * (H - padT - padB);
+  let out = "";
+  for (let i = 0; i <= 4; i++) {
+    const val = (yMax * i) / 4;
+    const py = y(val);
+    out += `<line x1="${padL}" x2="${W - padR}" y1="${py}" y2="${py}" stroke="#20303e" stroke-dasharray="3,3"/>`;
+    out += `<text x="${padL - 6}" y="${py + 4}" text-anchor="end" font-size="10" fill="#8aa2b3">${val.toFixed(yMax <= 10 ? 1 : 0)}${yUnit}</text>`;
+  }
+  for (const b of bands) {
+    out += `<rect x="${x(b.start)}" y="${padT}" width="${Math.max(2, x(b.end) - x(b.start))}" height="${H - padT - padB}" fill="rgba(255,203,105,0.16)"/>`;
+  }
+  for (const s of seriesList) {
+    const pts = DATA.frames.map((fr, i) => fr[s.key] != null ? `${x(i).toFixed(1)},${y(Math.min(yMax, fr[s.key] * (s.scale || 1))).toFixed(1)}` : null).filter(Boolean);
+    out += `<polyline fill="none" stroke="${s.color}" stroke-width="2.2" points="${pts.join(" ")}"/>`;
+  }
+  for (let s = 0; s <= 10; s += 2) {
+    const f = Math.min(n - 1, Math.round(s * DATA.meta.fps));
+    out += `<text x="${x(f)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#8aa2b3">${s}s</text>`;
+  }
+  svg.innerHTML = out;
+}
+
+function renderCharts() {
+  const bands = DATA.summary.screen_events.map(e => ({ start: e.start_frame, end: e.end_frame }));
+  renderLineChart("chartPressure", [{ key: "pressure_m", color: "#ffcb69" }], 4.5, "m", bands);
+  renderLineChart("chartSpacing", [
+    { key: "area_home", color: "#e63946" },
+    { key: "area_away", color: "#3b82f6" },
+  ], 100, "m²");
+  renderLineChart("chartControl", [
+    { key: "space_home", color: "#e63946", scale: 100 },
+    { key: "space_away", color: "#3b82f6", scale: 100 },
+  ], 100, "%");
+
+  // Zone bar chart
+  const zones = Object.entries(DATA.summary.ball_zone_frames).sort((a, b) => b[1] - a[1]);
+  const svg = document.getElementById("chartZones");
+  const maxV = Math.max(1, ...zones.map(z => z[1]));
+  svg.innerHTML = zones.map(([name, cnt], i) => {
+    const py = 24 + i * 38;
+    const w = (cnt / maxV) * 340;
+    const pct = ((cnt / DATA.meta.n_frames) * 100).toFixed(0);
+    return `<text x="14" y="${py + 16}" font-size="12" fill="#eef3f7">${name}</text>
+      <rect x="170" y="${py}" width="340" height="22" rx="5" fill="#182430"/>
+      <rect x="170" y="${py}" width="${w}" height="22" rx="5" fill="#ff8c32"/>
+      <text x="520" y="${py + 16}" font-size="12" fill="#ffcb69" class="mono">${cnt}f (${pct}%)</text>`;
+  }).join("");
+}
+
+function stepLoop(ts) {
+  if (!playing) return;
+  if (lastTs == null) lastTs = ts;
+  const dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  frameIdx = Math.min(DATA.meta.n_frames - 1, frameIdx + dt * DATA.meta.fps * speed);
+  document.getElementById("scrubber").value = Math.floor(frameIdx);
+  const fInt = Math.floor(frameIdx);
+  const saved = frameIdx;
+  frameIdx = fInt;
+  renderCurrent();
+  frameIdx = saved;
+  if (frameIdx >= DATA.meta.n_frames - 1) { playing = false; document.getElementById("btnPlay").textContent = "▶ Play"; return; }
+  rafId = requestAnimationFrame(stepLoop);
+}
+
+// Event bindings
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav button, .tab").forEach(el => el.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+  });
+});
+
+document.querySelectorAll(".league-switch .pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".league-switch .pill").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    loadLeague(btn.dataset.league);
+  });
+});
+
+document.querySelectorAll("[data-mode]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll("[data-mode]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("courtCanvas").style.display = mode === "canvas" ? "block" : "none";
+    document.getElementById("skiaImg").style.display = mode === "skia" ? "block" : "none";
+    document.getElementById("demoVideo").style.display = mode === "video" ? "block" : "none";
+    document.getElementById("playbackControls").style.display = mode === "video" ? "none" : "flex";
+    document.getElementById("overlayToggles").style.display = mode === "video" ? "none" : "flex";
+    if (mode !== "canvas") { playing = false; document.getElementById("btnPlay").textContent = "▶ Play"; }
+    renderCurrent();
+  });
+});
+
+document.getElementById("btnPlay").addEventListener("click", () => {
+  if (mode === "video") return;
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
+  if (playing) {
+    if (frameIdx >= DATA.meta.n_frames - 1) frameIdx = 0;
+    lastTs = null;
+    rafId = requestAnimationFrame(stepLoop);
+  } else cancelAnimationFrame(rafId);
+});
+
+document.getElementById("btnBack").addEventListener("click", () => { frameIdx = Math.max(0, Math.floor(frameIdx) - Math.round(2 * DATA.meta.fps)); document.getElementById("scrubber").value = frameIdx; renderCurrent(); });
+document.getElementById("btnFwd").addEventListener("click", () => { frameIdx = Math.min(DATA.meta.n_frames - 1, Math.floor(frameIdx) + Math.round(2 * DATA.meta.fps)); document.getElementById("scrubber").value = frameIdx; renderCurrent(); });
+document.getElementById("scrubber").addEventListener("input", e => { frameIdx = Number(e.target.value); renderCurrent(); });
+document.getElementById("speedSelect").addEventListener("change", e => { speed = Number(e.target.value); });
+document.getElementById("labelSelect").addEventListener("change", e => { opts.labels = e.target.value; renderCurrent(); });
+document.getElementById("heatSelect").addEventListener("change", e => { opts.heatmap = e.target.value; renderCurrent(); });
+document.getElementById("btnClearSel").addEventListener("click", () => { selectedTrack = null; renderCurrent(); });
+
+document.querySelectorAll("[data-opt]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const k = btn.dataset.opt;
+    opts[k] = !opts[k];
+    btn.classList.toggle("on", opts[k]);
+    renderCurrent();
+  });
+});
+
+canvas.addEventListener("click", e => {
+  if (!DATA) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+  const tr = courtTransform();
+  let best = null, bd = 24;
+  for (const ent of DATA.frames[Math.floor(frameIdx)].entities) {
+    const [px, py] = toPx(ent.x, ent.y, tr);
+    const d = Math.hypot(mx - px, my - py);
+    if (d < bd) { bd = d; best = ent.id; }
+  }
+  selectedTrack = best;
+  renderCurrent();
+});
+
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); document.getElementById("btnPlay").click(); }
+  else if (e.code === "ArrowLeft") document.getElementById("btnBack").click();
+  else if (e.code === "ArrowRight") document.getElementById("btnFwd").click();
+  else if (["KeyT", "KeyS", "KeyC", "KeyD", "KeyP"].includes(e.code)) {
+    const map = { KeyT: "trails", KeyS: "shape", KeyC: "control", KeyD: "lines", KeyP: "pressure" };
+    const k = map[e.code];
+    document.querySelector(`[data-opt="${k}"]`).click();
+  }
+});
+
+loadLeague("nba");
+</script>
+</body>
+</html>
