@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>court-replay Studio — Basketball Tactical Analytics</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e63946'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='14' font-weight='800' text-anchor='middle' fill='white'%3ECR%3C/text%3E%3C/svg%3E" />
 <style>
   :root {
     --bg: #080d12;
@@ -84,7 +85,8 @@
     background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
     padding: 16px;
   }
-  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .card h2 .title-inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .court-wrap {
     position: relative; background: #0b1117; border-radius: 10px; overflow: hidden;
     border: 1px solid var(--border); aspect-ratio: 16 / 9;
@@ -138,7 +140,8 @@
   .mini .v { font-size: 16px; font-weight: 700; margin-top: 2px; }
 
   /* Analytics Tab */
-  .charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .charts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
   .chart-svg { width: 100%; height: 220px; display: block; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
@@ -350,7 +353,7 @@
 
     <div class="charts-grid">
       <div class="card">
-        <h2>Football (<code>pitch-replay</code>) → Basketball (<code>court-replay</code>)</h2>
+        <h2><span class="title-inline">Football (<code>pitch-replay</code>) → Basketball (<code>court-replay</code>)</span></h2>
         <table>
           <thead><tr><th>Component</th><th>Football Original</th><th>Basketball Replica</th></tr></thead>
           <tbody>
@@ -378,6 +381,7 @@ let DATA = null;
 let league = "nba";
 let mode = "canvas";
 let frameIdx = 155;
+let playPos = 155.0;
 let playing = false;
 let speed = 1.0;
 let selectedTrack = 1;
@@ -393,9 +397,11 @@ async function loadLeague(l) {
   league = l;
   const res = await fetch(`/api/data?league=${l}`);
   DATA = await res.json();
-  frameIdx = Math.min(frameIdx, DATA.meta.n_frames - 1);
+  const safeIdx = Math.max(0, Math.min(DATA.meta.n_frames - 1, Math.floor(frameIdx)));
+  frameIdx = safeIdx;
+  playPos = safeIdx;
   document.getElementById("scrubber").max = DATA.meta.n_frames - 1;
-  document.getElementById("scrubber").value = frameIdx;
+  document.getElementById("scrubber").value = safeIdx;
   populateSummary();
   renderCharts();
   renderCurrent();
@@ -440,8 +446,9 @@ function populateSummary() {
 }
 
 window.jumpTo = (f) => {
-  frameIdx = f;
-  document.getElementById("scrubber").value = f;
+  frameIdx = Math.max(0, Math.min(DATA.meta.n_frames - 1, Math.floor(f)));
+  playPos = frameIdx;
+  document.getElementById("scrubber").value = frameIdx;
   renderCurrent();
 };
 
@@ -562,7 +569,7 @@ function drawCourtBase(tr) {
 
 function drawCanvasFrame() {
   if (!DATA) return;
-  const fr = DATA.frames[frameIdx];
+  const fr = DATA.frames[Math.max(0, Math.min(DATA.meta.n_frames - 1, Math.floor(frameIdx)))];
   const sp = DATA.spec;
   const tr = courtTransform();
   drawCourtBase(tr);
@@ -699,7 +706,9 @@ function drawCanvasFrame() {
 
 function updateTelemetry() {
   if (!DATA) return;
-  const fr = DATA.frames[frameIdx];
+  const safeIdx = Math.max(0, Math.min(DATA.meta.n_frames - 1, Math.floor(frameIdx)));
+  frameIdx = safeIdx;
+  const fr = DATA.frames[safeIdx];
   document.getElementById("frameNum").textContent = `F ${frameIdx}`;
   document.getElementById("clockDisplay").textContent = `${fmtClock(fr.t)} / ${fmtClock(DATA.meta.duration_s)}`;
   document.getElementById("telPoss").textContent = `${Math.round(fr.poss_home * 100)}% / ${Math.round(fr.poss_away * 100)}%`;
@@ -824,14 +833,11 @@ function stepLoop(ts) {
   if (lastTs == null) lastTs = ts;
   const dt = (ts - lastTs) / 1000;
   lastTs = ts;
-  frameIdx = Math.min(DATA.meta.n_frames - 1, frameIdx + dt * DATA.meta.fps * speed);
-  document.getElementById("scrubber").value = Math.floor(frameIdx);
-  const fInt = Math.floor(frameIdx);
-  const saved = frameIdx;
-  frameIdx = fInt;
+  playPos = Math.min(DATA.meta.n_frames - 1, playPos + dt * DATA.meta.fps * speed);
+  frameIdx = Math.floor(playPos);
+  document.getElementById("scrubber").value = frameIdx;
   renderCurrent();
-  frameIdx = saved;
-  if (frameIdx >= DATA.meta.n_frames - 1) { playing = false; document.getElementById("btnPlay").textContent = "▶ Play"; return; }
+  if (playPos >= DATA.meta.n_frames - 1) { playing = false; document.getElementById("btnPlay").textContent = "▶ Play"; return; }
   rafId = requestAnimationFrame(stepLoop);
 }
 
@@ -872,15 +878,15 @@ document.getElementById("btnPlay").addEventListener("click", () => {
   playing = !playing;
   document.getElementById("btnPlay").textContent = playing ? "⏸ Pause" : "▶ Play";
   if (playing) {
-    if (frameIdx >= DATA.meta.n_frames - 1) frameIdx = 0;
+    if (frameIdx >= DATA.meta.n_frames - 1) { frameIdx = 0; playPos = 0; }
     lastTs = null;
     rafId = requestAnimationFrame(stepLoop);
   } else cancelAnimationFrame(rafId);
 });
 
-document.getElementById("btnBack").addEventListener("click", () => { frameIdx = Math.max(0, Math.floor(frameIdx) - Math.round(2 * DATA.meta.fps)); document.getElementById("scrubber").value = frameIdx; renderCurrent(); });
-document.getElementById("btnFwd").addEventListener("click", () => { frameIdx = Math.min(DATA.meta.n_frames - 1, Math.floor(frameIdx) + Math.round(2 * DATA.meta.fps)); document.getElementById("scrubber").value = frameIdx; renderCurrent(); });
-document.getElementById("scrubber").addEventListener("input", e => { frameIdx = Number(e.target.value); renderCurrent(); });
+document.getElementById("btnBack").addEventListener("click", () => { frameIdx = Math.max(0, Math.floor(frameIdx) - Math.round(2 * DATA.meta.fps)); playPos = frameIdx; document.getElementById("scrubber").value = frameIdx; renderCurrent(); });
+document.getElementById("btnFwd").addEventListener("click", () => { frameIdx = Math.min(DATA.meta.n_frames - 1, Math.floor(frameIdx) + Math.round(2 * DATA.meta.fps)); playPos = frameIdx; document.getElementById("scrubber").value = frameIdx; renderCurrent(); });
+document.getElementById("scrubber").addEventListener("input", e => { frameIdx = Math.floor(Number(e.target.value)); playPos = frameIdx; renderCurrent(); });
 document.getElementById("speedSelect").addEventListener("change", e => { speed = Number(e.target.value); });
 document.getElementById("labelSelect").addEventListener("change", e => { opts.labels = e.target.value; renderCurrent(); });
 document.getElementById("heatSelect").addEventListener("change", e => { opts.heatmap = e.target.value; renderCurrent(); });
